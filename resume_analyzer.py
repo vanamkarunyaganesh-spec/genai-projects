@@ -46,7 +46,7 @@ def retrieve(query, model, index, chunks, k=3):
 
 # -------- STEP 6: Ask LLM --------
 def ask_llm(context, question):
-    client = Groq(api_key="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")
+    client = Groq(api_key="YOUR_API_KEY")
 
     prompt = f"""
 Answer ONLY using the given context.
