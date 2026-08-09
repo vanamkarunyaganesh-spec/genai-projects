@@ -1,39 +1,87 @@
-from groq import Groq
+import os
 from pypdf import PdfReader
+from sentence_transformers import SentenceTransformer
+import faiss
+import numpy as np
+from groq import Groq
 
-client = Groq(
-    api_key="YOUR_GROQ_API_KEY"
-)
+# -------- STEP 1: Load PDF --------
+def load_pdf(path):
+    reader = PdfReader(path)
+    text = ""
+    for page in reader.pages:
+        text += page.extract_text() + "\n"
+    return text
 
-reader = PdfReader("resumes/Karunya_Ganesh_Resume (1).pdf")
 
-text = ""
+# -------- STEP 2: Split into chunks --------
+def split_text(text, chunk_size=500):
+    chunks = []
+    for i in range(0, len(text), chunk_size):
+        chunks.append(text[i:i+chunk_size])
+    return chunks
 
-for page in reader.pages:
-    text += page.extract_text()
 
-completion = client.chat.completions.create(
-    model="llama-3.3-70b-versatile",
-    messages=[
-        {
-            "role": "user",
-            "content": f"""
-You are an HR recruiter.
+# -------- STEP 3: Create embeddings --------
+def create_embeddings(chunks):
+    model = SentenceTransformer('all-MiniLM-L6-v2')
+    embeddings = model.encode(chunks)
+    return embeddings, model
 
-Analyze this resume.
 
-Give:
-1. Strengths
-2. Weaknesses
-3. Missing Skills
-4. Suggestions for Improvement
+# -------- STEP 4: Store in FAISS --------
+def create_faiss_index(embeddings):
+    dim = embeddings.shape[1]
+    index = faiss.IndexFlatL2(dim)
+    index.add(embeddings)
+    return index
 
-Resume:
 
-{text}
+# -------- STEP 5: Retrieve relevant chunks --------
+def retrieve(query, model, index, chunks, k=3):
+    query_vec = model.encode([query])
+    distances, indices = index.search(query_vec, k)
+    return [chunks[i] for i in indices[0]]
+
+
+# -------- STEP 6: Ask LLM --------
+def ask_llm(context, question):
+    client = Groq(api_key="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")
+
+    prompt = f"""
+Answer ONLY using the given context.
+
+Context:
+{context}
+
+Question:
+{question}
 """
-        }
-    ]
-)
 
-print(completion.choices[0].message.content)
+    response = client.chat.completions.create(
+        model="llama-3.3-70b-versatile",
+        messages=[{"role": "user", "content": prompt}]
+    )
+
+    return response.choices[0].message.content
+
+
+# -------- MAIN --------
+pdf_path = "Resumes/Karunya_Ganesh_Resume (1).pdf"
+
+text = load_pdf(pdf_path)
+chunks = split_text(text)
+
+embeddings, model = create_embeddings(chunks)
+index = create_faiss_index(embeddings)
+
+while True:
+    query = input("\nAsk something (type 'exit' to quit): ")
+    if query.lower() == "exit":
+        break
+
+    relevant_chunks = retrieve(query, model, index, chunks)
+    context = "\n".join(relevant_chunks)
+
+    answer = ask_llm(context, query)
+    print("\nAnswer:", answer)
