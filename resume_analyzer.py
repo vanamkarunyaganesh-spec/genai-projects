@@ -1,4 +1,5 @@
 import os
+import sys
 from pypdf import PdfReader
 from sentence_transformers import SentenceTransformer
 import faiss
@@ -46,7 +47,7 @@ def retrieve(query, model, index, chunks, k=3):
 
 # -------- STEP 6: Ask LLM --------
 def ask_llm(context, question):
-    client = Groq(api_key="YOUR_API_KEY")
+    client = Groq(api_key=os.environ["GROQ_API_KEY"])
 
     prompt = f"""
 Answer ONLY using the given context.
@@ -59,7 +60,7 @@ Question:
 """
 
     response = client.chat.completions.create(
-        model="llama-3.3-70b-versatile",
+        model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
         messages=[{"role": "user", "content": prompt}]
     )
 
@@ -67,7 +68,11 @@ Question:
 
 
 # -------- MAIN --------
-pdf_path = "Resumes/Karunya_Ganesh_Resume (1).pdf"
+if len(sys.argv) != 2:
+    sys.exit("Usage: python resume_analyzer.py path/to/resume.pdf")
+if not os.getenv("GROQ_API_KEY"):
+    sys.exit("Set the GROQ_API_KEY environment variable first.")
+pdf_path = sys.argv[1]
 
 text = load_pdf(pdf_path)
 chunks = split_text(text)
